@@ -102,11 +102,11 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
-      - run: cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite --doctests --lcov --output-path lcov.info
+      - run: cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite --features internal-coverage-helpers --doctests --lcov --output-path lcov.info
         env:
           RUSTFLAGS: -C instrument-coverage -C llvm-args=-pgo-warn-missing-function
       - name: Print coverage summary and check 100% threshold
-        run: cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite --doctests --fail-under-lines 100 --fail-under-regions 100
+        run: cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite --features internal-coverage-helpers --doctests --fail-under-lines 100 --fail-under-regions 100
         env:
           RUSTFLAGS: -C instrument-coverage -C llvm-args=-pgo-warn-missing-function
       - name: Upload coverage to Codecov
