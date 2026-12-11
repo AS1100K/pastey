@@ -330,20 +330,22 @@ pub(crate) fn paste(segments: &[Segment]) -> Result<String> {
     Ok(pasted)
 }
 
-// The three defensive sub-conditions below can never evaluate to false when called
-// from get_literal_string_value with a real proc_macro::Literal, because-
+// Returns true when `l_str` is the spelling of a string literal (or, when
+// `parse_char` is set, a char literal), i.e. quoted on both ends.
 //
-//   ends_with('"')   — the Rust tokenizer rejects unterminated string literals before
-//                      the macro receives them, so starts_with('"') implies ends_with('"').
-//   ends_with('\'')  — same: the tokenizer rejects unterminated char literals.
-//   len() >= 2       — impossible once both prefix and suffix chars are confirmed present.
+// None of the three sub-conditions can evaluate to false for a real
+// `proc_macro::Literal`, because rustc rejects unterminated string and char
+// literals before the macro ever sees them:
 //
-// These checks are kept for correctness in case this function is called with an
-// arbitrary &str in the future.  The false branches are exercised by the
-// unit tests below, which call is_quoted_string_or_char directly
-// with raw &str values (e.g. "\"abc", "'abc", "\"").
-// proc_macro::Literal has no constructor that produces such malformed tokens, so
-// the test_helpers.rs (with paste_test macro) path cannot cover these branches.
+//   ends_with('"') / ends_with('\'')  — unterminated literals never arrive.
+//   len() >= 2                        — a literal is never a bare quote.
+//
+// The length check is not redundant for an arbitrary `&str` though: the
+// one-character input `"` satisfies both `starts_with('"')` and
+// `ends_with('"')` while having no content to strip, and `&l_str[1..0]`
+// would panic. The unit tests below exercise every false branch directly
+// with such `&str` values, which is why this is a free function over `&str`
+// rather than inline in `get_literal_string_value`.
 fn is_quoted_string_or_char(l_str: &str, parse_char: bool) -> bool {
     ((l_str.starts_with('"') && l_str.ends_with('"'))
         || (parse_char && l_str.starts_with('\'') && l_str.ends_with('\'')))
