@@ -629,3 +629,33 @@ mod test_item_raw_str_paste {
         let _ = RawhelloStr;
     }
 }
+
+// A lone `_` arrives as a `TokenTree::Ident`, never a `TokenTree::Punct`, so
+// `segment::parse` has no `'_'` punct arm. These cases fail loudly if that ever
+// stops being true for some supported rustc version.
+mod test_underscore_segment {
+    use pastey::{item, paste};
+
+    item! {
+        #[allow(non_camel_case_types)]
+        pub struct [<Under _ Score>];
+    }
+
+    paste! {
+        fn [<foo _ bar>]() -> u32 { 7 }
+        fn [<_ leading>]() -> u32 { 8 }
+        fn [<trailing _>]() -> u32 { 9 }
+    }
+
+    #[test]
+    fn test_underscore_via_item() {
+        let _ = Under_Score;
+    }
+
+    #[test]
+    fn test_underscore_between_idents() {
+        assert_eq!(foo_bar(), 7);
+        assert_eq!(_leading(), 8);
+        assert_eq!(trailing_(), 9);
+    }
+}
