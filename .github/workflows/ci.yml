@@ -74,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@clippy
-      - run: cargo clippy --tests -- -Dclippy::all -Dclippy::pedantic
+      - run: cargo clippy --tests --all-features -- -Dclippy::all -Dclippy::pedantic
 
   miri:
     name: Miri
@@ -102,19 +102,46 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
-      - run: cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite --features internal-coverage-helpers --doctests --lcov --output-path lcov.info
+      # Coverage of `pastey` comes mostly from running the proc macro at
+      # *compile* time of the test crates, so the data only appears on a real
+      # rebuild. A second `cargo llvm-cov` run on a warm cache recompiles
+      # nothing and reports near-zero. So: build and measure exactly once,
+      # then re-export the same profiling data for the other formats.
+      - name: Collect coverage
+        run: cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite --features internal-coverage-helpers --doctests --json --summary-only --output-path coverage-summary.json
         env:
           RUSTFLAGS: -C instrument-coverage -C llvm-args=-pgo-warn-missing-function
-      - name: Print coverage summary and check 100% threshold
-        run: cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite --features internal-coverage-helpers --doctests --fail-under-lines 100 --fail-under-regions 100
-        env:
-          RUSTFLAGS: -C instrument-coverage -C llvm-args=-pgo-warn-missing-function
+      # Re-exports the profiling data written above: no rebuild, no test rerun.
+      - name: Export lcov report
+        run: cargo +nightly llvm-cov report --doctests --ignore-filename-regex '(^|/)pastey-test-suite/' --lcov --output-path lcov.info
+      # Before the threshold gate: the report is most useful exactly when
+      # coverage dropped.
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: lcov.info
           fail_ci_if_error: true
+      # `--fail-under-*` is silently ignored when exporting a report, and there
+      # is no `--fail-under-branches` at all, so all three are enforced here.
+      - name: Check coverage thresholds
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+
+          totals = json.load(open("coverage-summary.json"))["data"][0]["totals"]
+          failed = []
+          for metric in ("lines", "regions", "branches"):
+              data = totals.get(metric)
+              if not data or not data["count"]:
+                  sys.exit("error: no {} coverage data in the report".format(metric))
+              print("{:>9}: {:6.2f}% ({}/{})".format(
+                  metric, data["percent"], data["covered"], data["count"]))
+              if data["percent"] < 100.0:
+                  failed.append(metric)
+          if failed:
+              sys.exit("error: below the 100% threshold: " + ", ".join(failed))
+          EOF
 
   outdated:
     name: Outdated
