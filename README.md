@@ -8,6 +8,7 @@
 
 **_`pastey` is the fork of `paste` and is aimed to be a drop-in replacement with additional features for
 `paste` crate_**
+
 <details>
 <summary>Migrating from <code>paste</code> crate</summary>
 
@@ -113,18 +114,19 @@ make_a_struct_and_getters!(S { a, b, c });
 fn call_some_getters(s: &S) -> bool {
     s.get_a() == s.get_b() && s.get_c().is_empty()
 }
-let s = S {
+let all_equal = S {
     a: String::from("x"),
     b: String::from("x"),
     c: String::new(),
- };
- assert!(call_some_getters(&s));
- let s2 = S {
-     a: String::from("x"),
-     b: String::from("y"),
-     c: String::new(),
- };
- assert!(!call_some_getters(&s2));
+};
+assert!(call_some_getters(&all_equal));
+
+let not_equal = S {
+    a: String::from("x"),
+    b: String::from("y"),
+    c: String::new(),
+};
+assert!(!call_some_getters(&not_equal));
 ```
 
 ## Case conversion
@@ -255,7 +257,8 @@ macro_rules! method_new {
 pub struct Pastey {}
 
 method_new!(Pastey);  // expands to #[doc = "Create a new `Paste` object"]
-let _ = new();
+
+let _: Pastey = new();
 ```
 
 #### Credits
