@@ -364,17 +364,27 @@ pub fn paste_test(input: TokenStream) -> TokenStream {
     test_helpers::expand_attr_test(scope);
     test_helpers::parse_bracket_as_segments_test(scope);
 
+    // A none-delimited group is only a valid replace argument when it holds
+    // exactly one ident or literal: neither two tokens nor zero tokens qualify.
     {
         let mut multi_inner = TokenStream::new();
         multi_inner.extend([TokenTree::Ident(Ident::new("a", scope))]);
         multi_inner.extend([TokenTree::Ident(Ident::new("b", scope))]);
         let multi_none = TokenTree::Group(Group::new(Delimiter::None, multi_inner));
-        let _ = segment::get_token_tree_string_value(&multi_none);
+        test_helpers::expect_err(
+            "get_token_tree_string_value(none-group `a b`)",
+            segment::get_token_tree_string_value(&multi_none),
+            "Expected either Ident, or Literal.",
+        );
     }
 
     {
         let empty_none = TokenTree::Group(Group::new(Delimiter::None, TokenStream::new()));
-        let _ = segment::get_token_tree_string_value(&empty_none);
+        test_helpers::expect_err(
+            "get_token_tree_string_value(empty none-group)",
+            segment::get_token_tree_string_value(&empty_none),
+            "Expected either Ident, or Literal.",
+        );
     }
 
     // Emit compile_error! unconditionally into the output so any call site that

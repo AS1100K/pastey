@@ -22,6 +22,11 @@ impl Error {
         }
     }
 
+    #[cfg(feature = "internal-coverage-helpers")]
+    pub(crate) fn msg(&self) -> &str {
+        &self.msg
+    }
+
     pub fn to_compile_error(&self) -> TokenStream {
         // compile_error! { $msg }
         TokenStream::from_iter(vec![
