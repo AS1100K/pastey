@@ -12,42 +12,119 @@ to add more test cases here that works on paste crate.
 
 ## Testing
 
-Run `./test.sh` for testing your code
+Run `./test.sh` for testing your code. It runs three test suites:
+
+- the unit and doc tests of the `pastey` crate itself,
+- [`pastey-test-suite`](./pastey-test-suite/) — the macro expansion and compile-fail tests,
+- [`paste-compat`](./paste-compat/) — the same tests against both `paste` and `pastey`.
+
+### Code Coverage
+
+**The codebase is kept at 100% line and region coverage, and CI enforces it.** The `coverage` job
+fails the build when either metric drops below 100%:
+
+```sh
+cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite \
+    --doctests --fail-under-lines 100 --fail-under-regions 100
+```
+
+So any new code needs tests in the same pull request. To check coverage locally you need the nightly
+toolchain and [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov):
+
+```sh
+rustup toolchain install nightly --component llvm-tools-preview
+cargo +nightly install cargo-llvm-cov
+
+# HTML report in target/llvm-cov/html/index.html
+RUSTFLAGS="-C instrument-coverage -C llvm-args=-pgo-warn-missing-function" \
+    cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite \
+    --doctests --html
+```
+
+Note that `pastey-test-suite` is excluded from the report (it is test-only code), but its tests still
+drive coverage of `pastey` itself, so run the whole workspace.
+
+#### Code that cannot be covered through the public API
+
+`pastey` is a proc macro crate, so there are two recurring problems:
+
+1. `proc_macro` is unavailable outside a proc macro execution context, so plain `#[test]` unit tests
+   cannot construct a `TokenStream`.
+2. Most error paths of the internal helpers are pre-validated before they are reachable from
+   `paste!`, so they cannot be triggered from a normal test.
+
+For those cases, add the exercising code to [`src/test_helpers.rs`](./src/test_helpers.rs), which is
+compiled only under the `coverage_nightly` cfg and driven by the hidden `paste_test!` macro.
+
+If a line is genuinely unreachable or untestable (a `panic!` guard, an internal test helper), opt it
+out instead of leaving it uncovered:
+
+```rust
+#[cfg_attr(coverage_nightly, coverage(off))]
+```
+
+Always add a comment explaining why the code is opted out. `coverage(off)` applies at function scope
+at the smallest, so a single uncoverable match arm may need to be extracted into its own function.
+Prefer a test over an opt-out — reach for `coverage(off)` only when there is no way to execute the
+code.
 
 ## How to Contribute
 
 1. **Fork the repository**: Click the "Fork" button at the top right of the repository page.
 2. **Clone your fork**:
 
-    ```sh
-    git clone https://github.com/your-username/pastey.git
-    cd pastey
-    ```
+   ```sh
+   git clone https://github.com/your-username/pastey.git
+   cd pastey
+   ```
 
 3. **Create a new branch**:
 
-    ```sh
-    git checkout -b my-feature-branch
-    ```
+   ```sh
+   git checkout -b my-feature-branch
+   ```
 
 4. **Make your changes**: Implement your feature or bug fix.
 5. **Commit your changes**:
 
-    ```sh
-    git commit -am 'Add new feature'
-    ```
+   ```sh
+   git commit -am 'Add new feature'
+   ```
 
 6. **Push to your branch**:
 
-    ```sh
-    git push origin my-feature-branch
-    ```
+   ```sh
+   git push origin my-feature-branch
+   ```
 
 7. **Create a Pull Request**: Go to the repository on GitHub and click "New Pull Request".
+
+### Pull Request Checklist
+
+- `./test.sh` passes.
+- New code is covered by tests, keeping line and region coverage at 100%.
+- `cargo clippy --tests -- -Dclippy::all -Dclippy::pedantic` is clean.
+- `cargo fmt` has been run.
+- The MSRV still holds: `cargo +1.54 check` for the `pastey` crate.
+
+[CHANGELOG.md](./CHANGELOG.md) is written by the maintainer at release time, so you do not need to
+edit it — but give the pull request a title that can be used as a changelog line.
 
 ## Code Style
 
 Please follow the existing code style and conventions. Ensure your code is well-documented and tested.
+
+- **Prefer `core` over `std`.** `pastey` emits no runtime code, so it is usable from `no_std` crates,
+  and the crate internals follow the same spirit: import from `core` wherever an equivalent exists
+  (`core::iter`, `core::mem`, `core::str::FromStr`, `core::result::Result`, …). Only reach for `std`
+  when `core` has no equivalent — currently `std::panic` and `std::env` ([#37]).
+- **Respect the MSRV.** The `pastey` crate must compile on Rust 1.54 (checked by the `msrv` CI job);
+  the test crates require 1.56. Do not use APIs or syntax newer than that.
+- **Documentation lives in the README.** `src/lib.rs` pulls in [README.md](./README.md) as the crate
+  docs, so a new modifier is documented there, with a runnable example. Doc examples are run as
+  doctests and count towards coverage.
+
+[#37]: https://github.com/AS1100K/pastey/pull/37
 
 ## Reporting Issues
 

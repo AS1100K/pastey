@@ -3,7 +3,8 @@
 [<img alt="github" src="https://img.shields.io/badge/github-as1100k/pastey-8da0cb?style=for-the-badge&labelColor=555555&logo=github" height="20">](https://github.com/as1100k/pastey)
 [<img alt="crates.io" src="https://img.shields.io/crates/v/pastey.svg?style=for-the-badge&color=fc8d62&logo=rust" height="20">](https://crates.io/crates/pastey)
 [<img alt="docs.rs" src="https://img.shields.io/badge/docs.rs-pastey-66c2a5?style=for-the-badge&labelColor=555555&logo=docs.rs" height="20">](https://docs.rs/pastey)
-[<img alt="build status" src="https://img.shields.io/github/actions/workflow/status/as1100k/pastey/ci.yml?branch=master&style=for-the-badge" height="20">](https://github.com/as1100k/pastey/actions?query=branch%master)
+[<img alt="build status" src="https://img.shields.io/github/actions/workflow/status/as1100k/pastey/ci.yml?branch=master&style=for-the-badge" height="20">](https://github.com/as1100k/pastey/actions?query=branch%3Amaster)
+[<img alt="code coverage" src="https://img.shields.io/codecov/c/github/as1100k/pastey/master?style=for-the-badge&labelColor=555555&logo=codecov" height="20">](https://codecov.io/gh/as1100k/pastey)
 
 **_`pastey` is the fork of `paste` and is aimed to be a drop-in replacement with additional features for
 `paste` crate_**
@@ -16,7 +17,7 @@ in your `Cargo.toml`
 ```diff
 [dependencies]
 - paste = "1"
-+ pastey = "*" # Or any specific version of pastey
++ pastey = "0.2"
 ```
 
 Or even better way:
@@ -24,7 +25,7 @@ Or even better way:
 ```diff
 [dependencies]
 - paste = "1"
-+ paste = { package = "pastey", version = "*" }
++ paste = { package = "pastey", version = "0.2" }
 ```
 
 </details>
@@ -35,11 +36,13 @@ Add `pastey` as your dependency in `Cargo.toml`
 
 ```toml
 [dependencies]
-# TODO: Replace with latest version available on crates.io
-pastey = "*"
+pastey = "0.2"
 ```
 
 This approach works with any Rust compiler 1.54+.
+
+`pastey` expands to nothing but the tokens you write, so it adds no runtime dependency and works in
+`no_std` crates.
 
 ## Pasting identifiers
 
@@ -129,7 +132,7 @@ let s = S {
 The `pastey` crate supports the following case modfiers:
 
 | Modifier                           | Description                           |
-|------------------------------------|---------------------------------------|
+| ---------------------------------- | ------------------------------------- |
 | `$var:lower`                       | Lower Case                            |
 | `$var:upper`                       | Upper Case                            |
 | `$var:snake`                       | Snake Case                            |
@@ -172,6 +175,7 @@ using the same semantics as [`str::replace`]. This is useful for transforming
 identifiers by removing or substituting substrings.
 
 [`str::replace`]: https://doc.rust-lang.org/std/primitive.str.html#method.replace
+
 ```rust
 use pastey::paste;
 
