@@ -25,8 +25,16 @@ fails the build when either metric drops below 100%:
 
 ```sh
 cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite \
-    --doctests --fail-under-lines 100 --fail-under-regions 100
+    --features internal-coverage-helpers --doctests --lcov --output-path lcov.info \
+    --fail-under-lines 100 --fail-under-regions 100
 ```
+
+Branch coverage is enforced in a second step, from the JSON summary of the same profiling data
+(`cargo llvm-cov` has no `--fail-under-branches`), so it costs no extra test run.
+
+Use the plain `--features internal-coverage-helpers`, not `--features pastey/...`: the
+`package/feature` form names a *dependency*, so it only resolves for a workspace member and is
+rejected when `pastey` is the package being built.
 
 So any new code needs tests in the same pull request. To check coverage locally you need the nightly
 toolchain and [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov):
@@ -36,10 +44,13 @@ rustup toolchain install nightly --component llvm-tools-preview
 cargo +nightly install cargo-llvm-cov
 
 # HTML report in target/llvm-cov/html/index.html
-RUSTFLAGS="-C instrument-coverage -C llvm-args=-pgo-warn-missing-function" \
+RUSTFLAGS="-C llvm-args=-pgo-warn-missing-function" \
     cargo +nightly llvm-cov --workspace --branch --exclude-from-report pastey-test-suite \
-    --doctests --html
+    --features internal-coverage-helpers --doctests --html
 ```
+
+`cargo llvm-cov` passes the instrumentation flags itself, so `RUSTFLAGS` only carries the extra
+`-C llvm-args` one.
 
 Note that `pastey-test-suite` is excluded from the report (it is test-only code), but its tests still
 drive coverage of `pastey` itself, so run the whole workspace.
@@ -54,7 +65,14 @@ drive coverage of `pastey` itself, so run the whole workspace.
    `paste!`, so they cannot be triggered from a normal test.
 
 For those cases, add the exercising code to [`src/test_helpers.rs`](./src/test_helpers.rs), which is
-compiled only under the `coverage_nightly` cfg and driven by the hidden `paste_test!` macro.
+compiled behind the internal `internal-coverage-helpers` feature and driven by the hidden
+`paste_test!` macro. A cargo feature rather than a bare cfg, so that `cargo clippy --all-features`
+and a plain `cargo build --all-features` still compile these helpers: code only the nightly coverage
+job ever builds rots unnoticed.
+
+**Every case in there asserts on its outcome** (`expect_err` with the exact message, or `expect_ok`).
+Executing a function without checking what it returned raises the coverage number while protecting
+nothing.
 
 If a line is genuinely unreachable or untestable (a `panic!` guard, an internal test helper), opt it
 out instead of leaving it uncovered:
@@ -63,10 +81,18 @@ out instead of leaving it uncovered:
 #[cfg_attr(coverage_nightly, coverage(off))]
 ```
 
-Always add a comment explaining why the code is opted out. `coverage(off)` applies at function scope
-at the smallest, so a single uncoverable match arm may need to be extracted into its own function.
-Prefer a test over an opt-out — reach for `coverage(off)` only when there is no way to execute the
-code.
+Always add a comment explaining why the code is opted out. But note that `coverage(off)` applies at
+function scope at the smallest, so extracting one uncoverable match arm into its own function also
+drops coverage tracking of everything else in it. Before reaching for it, try instead to:
+
+- restructure so the unreachable case cannot be expressed (if the only remaining cases are
+  reachable, there is nothing left to exclude), or
+- split the logic into a free function over plain types (`&str`, `String`) that a normal `#[test]`
+  can call directly — `is_quoted_string_or_char` and `try_convert_unicode_escape` are both covered
+  that way, defensive branches included.
+
+Reach for `coverage(off)` only for code that genuinely cannot be executed by either route, and keep
+it off production logic.
 
 ## How to Contribute
 
@@ -103,7 +129,7 @@ code.
 
 - `./test.sh` passes.
 - New code is covered by tests, keeping line and region coverage at 100%.
-- `cargo clippy --tests -- -Dclippy::all -Dclippy::pedantic` is clean.
+- `cargo clippy --tests --all-features -- -Dclippy::all -Dclippy::pedantic` is clean.
 - `cargo fmt` has been run.
 - The MSRV still holds: `cargo +1.54 check` for the `pastey` crate.
 
@@ -119,7 +145,9 @@ Please follow the existing code style and conventions. Ensure your code is well-
   (`core::iter`, `core::mem`, `core::str::FromStr`, `core::result::Result`, …). Only reach for `std`
   when `core` has no equivalent — currently `std::panic` and `std::env` ([#37]).
 - **Respect the MSRV.** The `pastey` crate must compile on Rust 1.54 (checked by the `msrv` CI job);
-  the test crates require 1.56. Do not use APIs or syntax newer than that.
+  the test crates require 1.56. Do not use APIs or syntax newer than that. The test crates are
+  workspace members, so they share the root `Cargo.lock` and a new dev-dependency of theirs can
+  break the 1.56 job — `test.sh` pins the versions that still build there.
 - **Documentation lives in the README.** `src/lib.rs` pulls in [README.md](./README.md) as the crate
   docs, so a new modifier is documented there, with a runnable example. Doc examples are run as
   doctests and count towards coverage.
