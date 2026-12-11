@@ -237,38 +237,28 @@ fn check_close_angle_token(token: Option<TokenTree>, scope: Span) -> Result<()> 
     }
 }
 
-// Coverage note:
-// Uncovered lines (the fallthrough/else paths of the two if-let checks):
-//   if let Ok(unsigned) = u32::from_str_radix(hex, 16) {
-//       if let Some(ch) = char::from_u32(unsigned) {
-//             ...
-//        }// None path never covered
-//   }// Err path never covered
+// Converts a `'\u{XX}'` char literal spelling in `value` into the single
+// character it denotes, in place.
 //
-// These paths can never be reached because:
-// - The hex string comes from a Literal that the Rust compiler already parsed.
-//   The compiler rejects any non-hex characters in \u{...} at compile time,
-//   so from_str_radix will always succeed (never Err).
-// - The compiler also rejects surrogate codepoints like \u{D800} at compile
-//   time, so char::from_u32 will always succeed (never None).
+// Returns true if the value was converted (caller should `continue`), false
+// otherwise.
 //
-// The defensive checks are kept in case this code is called with manually
-// constructed TokenStreams in the future. The block is moved into this helper
-// so coverage(off) can be applied at function scope (the only level the
-// attribute supports). The call site becomes a simple bool check with no
-// uncoverable branches.
-//
-// Returns true if the value was converted (caller should `continue`), false otherwise.
-#[cfg_attr(coverage_nightly, coverage(off))]
+// The error paths (bad hex digits, surrogate codepoints, truncated input)
+// cannot be reached from the `paste!` macro itself: the value comes from a
+// `proc_macro::Literal` that rustc already validated. They are kept because
+// this operates on an arbitrary `String` and is unit tested directly below.
 fn try_convert_unicode_escape(value: &mut String) -> bool {
-    if value.starts_with("'\\u{") {
-        let hex = &value[4..value.len() - 2];
-        if let Ok(unsigned) = u32::from_str_radix(hex, 16) {
-            if let Some(ch) = char::from_u32(unsigned) {
-                value.clear();
-                value.push(ch);
-                return true;
-            }
+    // `'\u{` + at least one hex digit + `}'` is 7 bytes; `'\u{}'` (6 bytes)
+    // is malformed but must not panic the slice below.
+    if !value.starts_with("'\\u{") || value.len() < 6 {
+        return false;
+    }
+    let hex = &value[4..value.len() - 2];
+    if let Ok(unsigned) = u32::from_str_radix(hex, 16) {
+        if let Some(ch) = char::from_u32(unsigned) {
+            value.clear();
+            value.push(ch);
+            return true;
         }
     }
     false
@@ -914,4 +904,47 @@ mod doc_tests {
     /// test_x(42i32);
     /// ```
     fn test_type_annotation() {}
+}
+
+#[cfg(test)]
+mod unicode_escape_tests {
+    use super::try_convert_unicode_escape;
+
+    #[track_caller]
+    fn convert(input: &str) -> (bool, String) {
+        let mut value = String::from(input);
+        let converted = try_convert_unicode_escape(&mut value);
+        (converted, value)
+    }
+
+    #[test]
+    fn converts_valid_escape() {
+        assert_eq!(convert(r"'\u{41}'"), (true, String::from("A")));
+        assert_eq!(convert(r"'\u{0}'"), (true, String::from("\0")));
+        assert_eq!(convert(r"'\u{1F600}'"), (true, String::from("\u{1F600}")));
+    }
+
+    #[test]
+    fn rejects_non_escape() {
+        assert_eq!(convert("abc"), (false, String::from("abc")));
+        assert_eq!(convert("'a'"), (false, String::from("'a'")));
+    }
+
+    #[test]
+    fn rejects_invalid_hex() {
+        assert_eq!(convert(r"'\u{zz}'"), (false, String::from(r"'\u{zz}'")));
+    }
+
+    #[test]
+    fn rejects_surrogate_codepoint() {
+        assert_eq!(convert(r"'\u{D800}'"), (false, String::from(r"'\u{D800}'")));
+    }
+
+    #[test]
+    fn rejects_truncated_input() {
+        // Would panic on the `value[4..value.len() - 2]` slice without a guard.
+        assert_eq!(convert(r"'\u{"), (false, String::from(r"'\u{")));
+        assert_eq!(convert(r"'\u{1"), (false, String::from(r"'\u{1")));
+        assert_eq!(convert(r"'\u{}'"), (false, String::from(r"'\u{}'")));
+    }
 }
