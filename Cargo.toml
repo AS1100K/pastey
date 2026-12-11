@@ -15,10 +15,18 @@ rust-version = "1.54"
 include = ["CHANGELOG.md", "LICENSE-APACHE", "LICENSE-MIT", "README.md", "Cargo.toml", "src/**/*.rs"]
 
 [workspace]
-members =[
+# The test crates are members so that `cargo llvm-cov --workspace` can run them
+# against an instrumented `pastey`. They share the root Cargo.lock, so their
+# dev-dependencies take part in the MSRV resolution the `msrv` job checks —
+# `test.sh` pins the versions needed for Rust 1.56.
+members = [
     "paste-compat",
     "pastey-test-suite",
 ]
+# v1 unifies features across the whole workspace graph; v2 keeps `paste-compat`'s
+# `use_original` feature and the test crates' dev-dependencies out of a plain
+# `cargo build -p pastey`.
+resolver = "2"
 
 [lib]
 proc-macro = true

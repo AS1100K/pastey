@@ -3,6 +3,8 @@ name = "paste-compat"
 version = "0.0.0"
 authors = ["Aditya Kumar <git@adityais.dev>"]
 edition = "2018"
+# Higher than the `pastey` MSRV of 1.54: the test harnesses need 1.56.
+rust-version = "1.56"
 publish = false
 
 [features]

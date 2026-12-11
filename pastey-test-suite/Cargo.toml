@@ -6,6 +6,8 @@ authors = [
     "David Tolnay <dtolnay@gmail.com>",
 ]
 edition = "2018"
+# Higher than the `pastey` MSRV of 1.54: the test harnesses need 1.56.
+rust-version = "1.56"
 publish = false
 
 [lib]
