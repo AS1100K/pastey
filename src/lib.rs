@@ -218,25 +218,6 @@ fn is_paste_operation(input: &TokenStream) -> bool {
     }
 }
 
-// Coverage note:
-// Uncovered line -Some(wrong) => return Err(Error::new(wrong.span(), "expected `>`")),
-//
-// This line can never be reached because segment::parse stops only when it
-// sees `>` or runs out of tokens. So the very next token after parse() is
-// always either `>` or None — never any other token.
-//
-// coverage(off) cannot be placed on a single match arm, only on a whole
-// function. So the match was moved into this helper function so the
-// attribute can be applied here.
-#[cfg_attr(coverage_nightly, coverage(off))]
-fn check_close_angle_token(token: Option<TokenTree>, scope: Span) -> Result<()> {
-    match token {
-        Some(TokenTree::Punct(punct)) if punct.as_char() == '>' => Ok(()),
-        Some(wrong) => Err(Error::new(wrong.span(), "expected `>`")),
-        None => Err(Error::new(scope, "expected `[< ... >]`")),
-    }
-}
-
 // Converts a `'\u{XX}'` char literal spelling in `value` into the single
 // character it denotes, in place.
 //
@@ -275,7 +256,13 @@ fn parse_bracket_as_segments(input: TokenStream, scope: Span) -> Result<Vec<Segm
 
     let mut segments = segment::parse(&mut tokens)?;
 
-    check_close_angle_token(tokens.next(), scope)?;
+    // `segment::parse` returns `Ok` only when the next token is `>` or the input
+    // is exhausted: every other token is rejected inside the loop. So the token
+    // consumed here needs no further inspection, and there is no third case.
+    match tokens.next() {
+        Some(_) => {}
+        None => return Err(Error::new(scope, "expected `[< ... >]`")),
+    }
 
     if let Some(unexpected) = tokens.next() {
         return Err(Error::new(
