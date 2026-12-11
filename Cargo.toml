@@ -23,6 +23,12 @@ members =[
 [lib]
 proc-macro = true
 
+[features]
+# Internal only, not semver stable. Exposes `pastey::paste_test!`, which drives
+# crate-internal error paths that the public macros pre-validate away. Enabled
+# by the Coverage CI job; useless outside of it.
+internal-coverage-helpers = []
+
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu"]
 rustdoc-args = ["--generate-link-to-definition"]

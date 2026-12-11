@@ -14,7 +14,7 @@ extern crate proc_macro;
 mod attr;
 mod error;
 mod segment;
-#[cfg(coverage_nightly)]
+#[cfg(feature = "internal-coverage-helpers")]
 mod test_helpers;
 
 use crate::attr::expand_attr;
@@ -355,8 +355,8 @@ fn pasted_to_tokens(mut pasted: String, span: Span) -> Result<TokenStream> {
 // so we can not cover those error cases through it.
 // Also some of the inputs for testing those functions can not be constructed directly in tests because of TokenStream,
 // so we need to construct them using proc_macro functions and then call the functions we want to test.
-#[cfg(coverage_nightly)]
-#[coverage(off)]
+#[cfg(feature = "internal-coverage-helpers")]
+#[cfg_attr(coverage_nightly, coverage(off))]
 #[proc_macro]
 #[doc(hidden)]
 pub fn paste_test(input: TokenStream) -> TokenStream {
@@ -387,15 +387,22 @@ pub fn paste_test(input: TokenStream) -> TokenStream {
     out
 }
 
-#[cfg(doctest)]
+// Gated on the feature as well as `doctest`: without the feature `paste_test`
+// does not exist, and the doctest below would "pass" on an unresolved-import
+// error instead of on the `compile_error!` it is meant to assert.
+#[cfg(all(doctest, feature = "internal-coverage-helpers"))]
 #[doc(hidden)]
-mod doc_tests {
+mod paste_test_doc_tests {
     /// ```compile_fail
     /// use pastey::paste_test;
     /// paste_test!("test");
     /// ```
-    fn paste_test_macro_for_internal_coverage() {}
+    fn paste_test_is_rejected_at_any_call_site() {}
+}
 
+#[cfg(doctest)]
+#[doc(hidden)]
+mod doc_tests {
     /// ```
     /// use pastey::paste;
     /// let arr: [u8; 3] = paste!([1u8, 2, 3]);
