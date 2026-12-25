@@ -1,6 +1,6 @@
 [package]
 name = "pastey"
-version = "0.2.3"
+version = "0.2.4"
 authors = [
     "Aditya Kumar <git@adityais.dev>",
     "David Tolnay <dtolnay@gmail.com>",
